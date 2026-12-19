@@ -1,1 +1,184 @@
+{% comment %}
+  Lightweight Estimated Delivery Date (EDD) Checker for Shopify
+  No API keys or external servers required. Configure delivery days by PIN prefix in the Theme Editor.
+{% endcomment %}
 
+<div
+  class="edd-widget"
+  data-metro="{{ section.settings.metro_prefixes | escape }}"
+  data-metro-days="{{ section.settings.metro_days }}"
+  data-standard-days="{{ section.settings.standard_days }}"
+  data-cutoff="{{ section.settings.cutoff_hour }}"
+  style="--edd-accent: {{ section.settings.accent_color }};"
+>
+  <label class="edd-widget__label" for="edd-pin-{{ section.id }}">
+    {{ section.settings.heading }}
+  </label>
+
+  <div class="edd-widget__row">
+    <input
+      id="edd-pin-{{ section.id }}"
+      class="edd-widget__input"
+      type="text"
+      inputmode="numeric"
+      maxlength="6"
+      placeholder="Enter 6-digit PIN code"
+    >
+    <button type="button" class="edd-widget__btn">Check</button>
+  </div>
+
+  <p class="edd-widget__msg" role="status" aria-live="polite"></p>
+</div>
+
+<style>
+  .edd-widget {
+    margin: 16px 0;
+    padding: 14px;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    border-radius: 8px;
+  }
+  .edd-widget__label {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+  .edd-widget__row {
+    display: flex;
+    gap: 8px;
+  }
+  .edd-widget__input {
+    flex: 1;
+    padding: 10px 12px;
+    border: 1px solid rgba(0, 0, 0, 0.2);
+    border-radius: 6px;
+    font-size: 14px;
+  }
+  .edd-widget__btn {
+    padding: 10px 18px;
+    background: var(--edd-accent, #fe6501);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .edd-widget__msg {
+    margin: 10px 0 0;
+    font-size: 13px;
+  }
+  .edd-widget__msg--ok { color: #166534; }
+  .edd-widget__msg--err { color: #b91c1c; }
+</style>
+
+<script>
+  (() => {
+    const KEY = 'shopify_edd_pin';
+
+    function addBusinessDays(days) {
+      const date = new Date();
+      let added = 0;
+      while (added < days) {
+        date.setDate(date.getDate() + 1);
+        if (date.getDay() !== 0) added++; // Skip Sundays
+      }
+      return date.toLocaleDateString('en-IN', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+      });
+    }
+
+    document.querySelectorAll('.edd-widget').forEach((el) => {
+      const input = el.querySelector('.edd-widget__input');
+      const btn = el.querySelector('.edd-widget__btn');
+      const msg = el.querySelector('.edd-widget__msg');
+      const metroPrefixes = (el.dataset.metro || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const metroDays = Number(el.dataset.metroDays || 3);
+      const standardDays = Number(el.dataset.standardDays || 6);
+      const cutoffHour = Number(el.dataset.cutoff || 14);
+
+      function check(pin) {
+        if (!/^\d{6}$/.test(pin)) {
+          msg.className = 'edd-widget__msg edd-widget__msg--err';
+          msg.textContent = 'Enter a valid 6-digit PIN code.';
+          return;
+        }
+        const isMetro = metroPrefixes.some((p) => pin.startsWith(p));
+        let days = isMetro ? metroDays : standardDays;
+        if (new Date().getHours() >= cutoffHour) days += 1;
+
+        localStorage.setItem(KEY, pin);
+        msg.className = 'edd-widget__msg edd-widget__msg--ok';
+        msg.textContent = `Estimated delivery by ${addBusinessDays(days)} • COD & Free Dispatch available`;
+      }
+
+      btn.addEventListener('click', () => check(input.value.trim()));
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          check(input.value.trim());
+        }
+      });
+
+      const saved = localStorage.getItem(KEY);
+      if (saved && /^\d{6}$/.test(saved)) {
+        input.value = saved;
+        check(saved);
+      }
+    });
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "Delivery Date Checker",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Check estimated delivery date"
+    },
+    {
+      "type": "text",
+      "id": "metro_prefixes",
+      "label": "Fast-delivery PIN prefixes (comma-separated)",
+      "default": "110, 140, 160, 400, 560, 600, 700"
+    },
+    {
+      "type": "number",
+      "id": "metro_days",
+      "label": "Fast-delivery days",
+      "default": 3
+    },
+    {
+      "type": "number",
+      "id": "standard_days",
+      "label": "Standard delivery days",
+      "default": 6
+    },
+    {
+      "type": "number",
+      "id": "cutoff_hour",
+      "label": "Same-day dispatch cutoff hour (24h format)",
+      "default": 14
+    },
+    {
+      "type": "color",
+      "id": "accent_color",
+      "label": "Button color",
+      "default": "#fe6501"
+    }
+  ],
+  "presets": [
+    {
+      "name": "Delivery Date Checker"
+    }
+  ]
+}
+{% endschema %}
